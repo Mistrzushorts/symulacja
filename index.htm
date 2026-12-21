@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Randka w mieście: Mistrzu Shorts</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{overflow:hidden;font:16px/1.4 "Trebuchet MS",sans-serif;color:#231942;touch-action:none}
+canvas{display:block}
+#hud{position:fixed;top:10px;left:10px;right:10px;background:#fff4d6;border:3px solid #231942;padding:8px 12px;border-radius:6px;max-width:520px}
+#box{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);width:min(560px,96vw);max-height:65vh;overflow:auto;background:#fff;border:3px solid #231942;border-radius:14px;padding:14px;display:none}
+#box button{display:block;width:100%;margin-top:8px;padding:10px;text-align:left;font:inherit;background:#ffd23f;border:2px solid #231942;border-radius:8px;cursor:pointer}
+#box button:focus-visible{outline:3px solid #e8406a}
+#pad{position:fixed;bottom:14px;left:14px;display:grid;grid-template-columns:repeat(3,58px);gap:6px}
+#pad button{height:52px;font-size:22px;border:2px solid #231942;border-radius:10px;background:#fff4d6;user-select:none;touch-action:none}
+</style></head><body>
+<div id="hud"></div><div id="box"></div>
+<div id="pad"><i></i><button data-k="w">▲</button><i></i><button data-k="a">◀</button><button data-k="s">▼</button><button data-k="d">▶</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);document.body.prepend(R.domElement);
+const S=new THREE.Scene();
+const C=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,300);
+onresize=()=>{R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()};
+S.add(new THREE.HemisphereLight('#bfd9ff','#6b5a45',.7));
+const sun=new THREE.DirectionalLight('#ffe0b0',1.6);sun.position.set(30,45,20);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0005;
+Object.assign(sun.shadow.camera,{left:-70,right:70,top:70,bottom:-70,far:170});S.add(sun);
+R.setPixelRatio(Math.min(devicePixelRatio,2));R.outputEncoding=THREE.sRGBEncoding;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.15;
+R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+const mat=(c,r=.8,m=0)=>{const x=new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});x.color.convertSRGBToLinear();return x};
+function tex(w,h,draw,rx=1,ry=1){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'));const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=8;return t}
+const noise=(rx,ry)=>tex(256,256,g=>{g.fillStyle='#fff';g.fillRect(0,0,256,256);for(let i=0;i<9000;i++){g.fillStyle=`rgba(0,0,0,${Math.random()*.25})`;g.fillRect(Math.random()*256,Math.random()*256,3,3)}},rx,ry);
+const bricks=tex(256,256,g=>{g.fillStyle='#bbb';g.fillRect(0,0,256,256);for(let y=0;y<16;y++)for(let x=-1;x<8;x++){const v=205+Math.random()*50|0;g.fillStyle=`rgb(${v},${v},${v})`;g.fillRect(x*32+(y%2)*16+1,y*16+1,30,14)}},3,3);
+function mesh(geo,m,x,y,z,p=S){const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);p.add(o);return o}
+function box(w,h,d,c,x,y,z,p=S){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);p.add(m);return m}
+function sign(t,w,x,y,z,bg='#e8406a'){const c=document.createElement('canvas');c.width=512;c.height=96;const g=c.getContext('2d');g.fillStyle=bg;g.fillRect(0,0,512,96);g.fillStyle='#fff';g.font='bold 52px Trebuchet MS';g.textAlign='center';g.textBaseline='middle';g.fillText(t,256,50,490);const m=new THREE.Mesh(new THREE.PlaneGeometry(w,w*96/512),new THREE.MeshBasicMaterial({map:Object.assign(new THREE.CanvasTexture(c),{encoding:THREE.sRGBEncoding})}));m.position.set(x,y,z);S.add(m);return m}
+
+// miasto
+box(130,1,130,'#5f8f45',0,-.5,0).material.map=noise(24,24);
+for(const x of[-6.5,6.5])box(3,.14,130,'#b8b2a8',x,.02,0).material.map=noise(2,40);
+box(10,.1,130,'#44474d',0,0,0).material.map=noise(4,30);box(130,.1,8,'#44474d',0,.01,0).material.map=noise(30,4);
+for(let z=-63;z<65;z+=5)box(.3,.1,2,'#ffffff',0,.04,z);
+const walls=[];
+function glass(x,y,z){box(1.45,1.5,.06,'#eeeae0',x,y,z);const g=box(1.2,1.25,.1,'#5d87a8',x,y,z);g.material.roughness=.1;g.material.metalness=.6}
+const cols=['#ef767a','#456990','#f4b860','#9b5de5','#49beaa'];
+[[-16,-28],[16,-28],[-30,-16],[30,-16],[-16,16],[16,16],[-30,30],[30,28],[-16,32],[16,32],[30,12],[-30,10]].forEach(([x,z],i)=>{
+ const h=7+(i*5)%9;box(9,h,9,cols[i%5],x,h/2,z).material.map=bricks;box(9.5,.4,9.5,'#5a4a42',x,h+.2,z);walls.push([x,z,5,5]);
+ for(let y=2;y<h-1;y+=2.5)for(let k=-2.5;k<=2.5;k+=2.5){glass(x+k,y,z+4.55);glass(x+k,y,z-4.55)}});
+for(let z=-35;z<=35;z+=10)for(const x of[-7,7]){if(Math.abs(z)<8)continue;mesh(new THREE.CylinderGeometry(.18,.28,2.4,8),mat('#6b4a2f'),x,1.2,z);
+ for(const[dx,dy,dz,r]of[[0,3.2,0,1.2],[.7,2.8,.3,.8],[-.6,2.9,-.3,.9],[0,4,0,.8]])mesh(new THREE.IcosahedronGeometry(r,1),mat('#3d7a35',1),x+dx,dy,z+dz)}
+for(let z=-30;z<=30;z+=20)for(const x of[-5.6,5.6]){mesh(new THREE.CylinderGeometry(.07,.1,4,8),mat('#2b2b30',.4,.8),x,2,z);mesh(new THREE.SphereGeometry(.25,12,12),new THREE.MeshBasicMaterial({color:'#fff1b8'}),x,4.1,z)}
+// kebabownia
+box(10,5,8,'#d9480f',15,2.5,-12);walls.push([15,-12,5.5,4.5]);
+box(2.4,3.2,.2,'#231942',15,1.6,-7.95);sign('KEBABOWNIA',8,15,4.2,-7.9);
+for(let i=0;i<10;i++)box(.9,.1,1.3,i%2?'#f5f0e6':'#b3261e',10.95+i*.9,3.25,-7.35).rotation.x=.3;
+for(const x of[12,18])box(2.6,1.9,.1,'#8ec3d9',x,1.8,-7.95).material.roughness=.1;
+// fontanna
+box(6,.8,6,'#cfd8e3',-15,.4,-13);box(5,.2,5,'#4cc9f0',-15,.85,-13);box(1,3,1,'#cfd8e3',-15,1.5,-13);walls.push([-15,-13,3.3,3.3]);
+// wnętrze (daleko od miasta)
+box(16,1,14,'#e9d8a6',200,-.5,0);box(16,7,.5,'#f4a261',200,3.5,-7);box(.5,7,14,'#e76f51',192,3.5,0);box(.5,7,14,'#e76f51',208,3.5,0);
+box(9,1.4,1.5,'#7a5230',200,.7,-4);box(.8,2,.8,'#b5651d',203,2.4,-4);
+sign('MENU: rollo, bułka, frytki, falafel',9,200,4.6,-6.7,'#231942');
+box(3,.2,2,'#ffffff',200,1.1,1);box(.3,1,.3,'#231942',200,.5,1);
+
+// postacie
+function person(shirt,hair,long){const g=new THREE.Group(),skin=mat('#e8b48f',.6),top=mat(shirt),h=mat(hair,.5),jeans=mat('#2f456b'),dark=mat('#2a1c18',.3);
+ const cyl=(a,b,l,m,x,y,z,p=g)=>mesh(new THREE.CylinderGeometry(a,b,l,14),m,x,y,z,p);
+ const ball=(r,m,x,y,z,p=g,sx=1,sy=1,sz=1)=>{const o=mesh(new THREE.SphereGeometry(r,20,16),m,x,y,z,p);o.scale.set(sx,sy,sz);return o};
+ const limb=(x,y)=>{const l=new THREE.Group();l.position.set(x,y,0);g.add(l);return l};
+ g.legs=[-.17,.17].map(x=>{const l=limb(x,1.05);cyl(.14,.09,.95,jeans,0,-.47,0,l);ball(.12,mat('#eeeeee'),0,-.98,.07,l,1,.6,1.7);return l});
+ cyl(long?.27:.36,.24,.85,top,0,1.48,0).scale.z=.65;ball(.27,jeans,0,1.07,0,g,1,.7,.7);
+ g.arms=[-1,1].map(d=>{const l=limb(d*(long?.33:.42),1.82);l.rotation.z=d*.13;ball(.11,top,0,0,0,l);cyl(.095,.075,.45,top,0,-.22,0,l);cyl(.07,.05,.42,skin,0,-.63,0,l);ball(.075,skin,0,-.9,0,l,.8,1.25,.6);return l});
+ cyl(.09,.1,.2,skin,0,1.98,0);ball(.27,skin,0,2.27,0,g,.95,1.12,.95);
+ for(const x of[-.09,.09]){ball(.045,mat('#ffffff'),x,2.31,.235,g,1,.7,.5);ball(.022,dark,x,2.31,.262);box(.1,.022,.03,hair,x,2.38,.25,g)}
+ ball(.04,skin,0,2.23,.265);box(.11,.03,.03,'#b5525c',0,2.13,.235,g);
+ ball(.3,h,0,2.35,-.05,g,1,1.05,1);
+ if(long){cyl(.24,.3,.75,h,0,1.98,-.17).scale.z=.5;for(const x of[-.25,.25])ball(.1,h,x,2.15,-.02,g,.7,2.6,1)}
+ S.add(g);return g}
+function walk(g,on){const a=on?Math.sin(Date.now()/130)*.6:0;g.legs[0].rotation.x=a;g.legs[1].rotation.x=-a;g.arms[0].rotation.x=-a*.8;g.arms[1].rotation.x=a*.8}
+const P=person('#e8406a','#6b3f1d',true);P.position.set(11,0,-5);
+const tag=sign('Patrycja',3.2,0,0,0);
+const me=person('#ffd23f','#231942');me.visible=false;
+const arrow=new THREE.Mesh(new THREE.ConeGeometry(.5,1,4),mat('#ffd23f'));arrow.rotation.x=Math.PI;S.add(arrow);
+const food=box(.5,.3,.9,'#d4a373',200,1.35,1);food.visible=false;
+
+// stan
+let pos={x:0,z:20},ang=0,stage='meet',pts=0,round=0,fav,talking=false,third=false;
+const keys={};
+addEventListener('keydown',e=>{const k=e.key.toLowerCase().replace('arrowup','w').replace('arrowdown','s').replace('arrowleft','a').replace('arrowright','d');keys[k]=1;if(k==='v')third=!third});
+addEventListener('keyup',e=>{const k=e.key.toLowerCase().replace('arrowup','w').replace('arrowdown','s').replace('arrowleft','a').replace('arrowright','d');keys[k]=0});
+document.querySelectorAll('#pad button').forEach(b=>{const k=b.dataset.k;b.onpointerdown=()=>keys[k]=1;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[k]=0});
+const hud=t=>$('hud').innerHTML='<b>Mistrzu Shorts</b> | serduszka: '+'❤️'.repeat(pts)+'🤍'.repeat(3-pts)+'<br>'+t;
+function say(text,opts){talking=true;for(const k in keys)keys[k]=0;const b=$('box');b.innerHTML='<p>'+text+'</p>';b.style.display='block';$('pad').style.display='none';
+ opts.forEach(([t,f])=>{const x=document.createElement('button');x.textContent=t;x.onclick=f;b.append(x)})}
+function close(){talking=false;$('box').style.display='none';$('pad').style.display='grid'}
+const mix=a=>a.sort(()=>Math.random()-.5);
+const next=(t,f,l='Dalej')=>say(t,[[l,f]]);
+
+// rozmowa: [pytanie, [dobra, reakcja], [średnia, reakcja], [zła, reakcja]]
+const Q=[
+['Hej... znamy się?',['Jeszcze nie, jestem Mistrzu. Miło cię poznać!','Haha, miło mi. Patrycja.'],['No cześć. Co tam?','Nic specjalnego...'],['Na pewno o mnie słyszałaś.','Yyy, nie. I chyba nie żałuję.']],
+['Co robisz w wolnym czasie?',['Różne rzeczy, ale ciekawsze, co ty lubisz.','O, ktoś kto słucha! Lubię muzykę i dobre jedzenie.'],['Gram w gry.','Spoko... w jakie?'],['Śpię. Cały dzień.','Fascynujące. Serio.']],
+['Jak ci się podoba moja sukienka?',['Super, ten kolor bardzo ci pasuje.','Dzięki! Sama wybierałam.'],['Jest... różowa.','Brawo, spostrzegawczy.'],['Moja babcia ma taką samą.','Ej!']],
+['Opowiesz jakiś żart?',['Czemu kebab nie gra w chowanego? Bo zawsze go wywącham.','Hahaha, głupie, ale śmieszne!'],['Przychodzi baba do lekarza... zapomniałem.','No i co dalej?'],['Ty jesteś żartem.','Wow. Niemiłe.']],
+['Trochę zgłodniałam...',['Znam świetną kebabownię. Ja stawiam!','Brzmi idealnie!'],['Też bym coś zjadł.','No to mamy problem we dwoje.'],['Mam w kieszeni pół batonika.','Fuj, nie, dzięki.']]];
+function talk(){const q=Q[round%Q.length];
+ say('<b>Patrycja:</b> '+q[0],mix(q.slice(1).map((a,i)=>[a[0],()=>{round++;if(i===0)pts++;if(i===2&&pts)pts--;hud('Zagadaj dobrze 3 razy.');
+ next('<b>Patrycja:</b> '+a[1],()=>{if(pts<3)return talk();stage='enter';P.position.set(200,0,0);P.rotation.y=0;hud('Patrycja weszła do kebabowni. Idź za nią do drzwi!');close()})}])))}
+
+const MENU=[['Rollo z sosem czosnkowym','coś zawiniętego i mocno czosnkowego'],['Kebab w bułce z ostrym sosem','coś w bułce, co pali w język'],['Frytki z serem','coś chrupiącego z ciągnącym się serem'],['Falafel w picie','coś bez mięsa, z kuleczkami']];
+function order(){say('Co zamawiasz dla was?<br><i>Patrycja: „Mam ochotę na '+fav[1]+'…”</i>',MENU.map(m=>[m[0],()=>{
+ if(m!==fav)return next('<b>Patrycja:</b> Hmm, nie to miałam na myśli. Posłuchaj uważnie!',order,'Zamów jeszcze raz');
+ food.visible=true;next('<b>Patrycja:</b> Skąd wiedziałeś?! Uwielbiam to!',()=>next('Jecie razem, śmiejecie się, a sos ląduje ci na nosie. 🌯',()=>{food.visible=false;stage='walk';pos={x:15,z:-4};ang=Math.PI/2;P.position.set(15,0,-6);hud('Przejdź się z Patrycją do fontanny.');close()},'Wracamy na miasto'),'Smacznego!')}]))}
+
+function confess(){say('<b>Patrycja:</b> Ładnie tu przy fontannie... Chciałeś coś powiedzieć?',[
+ ['Patrycja, zakochałem się w tobie.',()=>end('<b>Patrycja:</b> Ja też cię bardzo polubiłam, Mistrzu. ❤️<br><h2>Wygrałeś!</h2>')],
+ ['Fajnie było. Powtórzymy to?',()=>end('<b>Patrycja:</b> Jasne! Następnym razem ja stawiam. 😊<br><h2>Wygrałeś, będzie druga randka!</h2>')]])}
+const end=t=>{stage='end';say(t,[['Zagraj od nowa',()=>location.reload()]])};
+
+function step(dt){
+ if(!talking){ang+=((keys.a||0)-(keys.d||0))*2.2*dt;const v=((keys.w||0)-(keys.s||0))*8*dt;
+  const nx=pos.x-Math.sin(ang)*v,nz=pos.z-Math.cos(ang)*v;
+  const hit=(x,z)=>Math.abs(x)>62||Math.abs(z)>62||walls.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d);
+  if(!hit(nx,pos.z))pos.x=nx;if(!hit(pos.x,nz))pos.z=nz;}
+ const d=(x,z)=>Math.hypot(pos.x-x,pos.z-z);
+ if(!talking&&stage==='meet'&&d(P.position.x,P.position.z)<3.5){P.lookAt(pos.x,0,pos.z);talk()}
+ if(!talking&&stage==='enter'&&d(15,-7)<2){stage='shop';fav=MENU[Math.random()*4|0];order()}
+ if(stage==='walk'){const dx=pos.x-P.position.x,dz=pos.z-P.position.z,l=Math.hypot(dx,dz);walk(P,l>2.5);if(l>2.5){P.position.x+=dx/l*7*dt;P.position.z+=dz/l*7*dt}P.lookAt(pos.x,0,pos.z);
+  if(!talking&&d(-15,-13)<6)confess()}
+ const inside=stage==='shop';
+ walk(me,!talking&&!!(keys.w||keys.s));if(stage!=='walk'){walk(P,false);P.arms[1].rotation.z=.13+(stage==='meet'&&!talking?2.3+Math.sin(Date.now()/200)*.3:0)}else P.arms[1].rotation.z=.13;
+ me.position.set(pos.x,0,pos.z);me.rotation.y=ang+Math.PI;me.visible=third&&!inside;
+ if(inside){C.position.set(200,3,7);C.lookAt(200,1.5,-1)}
+ else{const b=third?5:0;C.position.set(pos.x+Math.sin(ang)*b,third?4:2.2,pos.z+Math.cos(ang)*b);C.rotation.set(third?-.25:0,ang,0,'YXZ')}
+ tag.position.set(P.position.x,3.4,P.position.z);tag.quaternion.copy(C.quaternion);
+ const goal=stage==='meet'?P.position:stage==='enter'?{x:15,z:-7}:stage==='walk'?{x:-15,z:-13}:null;
+ arrow.visible=!!goal;if(goal)arrow.position.set(goal.x,5+Math.sin(Date.now()/300)*.3,goal.z);
+}
+S.background=tex(2,256,g=>{const q=g.createLinearGradient(0,0,0,256);q.addColorStop(0,'#4a86d1');q.addColorStop(.6,'#f7d9b5');g.fillStyle=q;g.fillRect(0,0,2,256)});
+S.fog=new THREE.Fog('#d8c8bc',60,170);
+S.traverse(o=>{if(o.isMesh&&o.material.isMeshStandardMaterial){o.castShadow=o.receiveShadow=true}});
+let last=0;R.setAnimationLoop(t=>{step(Math.min((t-last)/1000,.05));last=t;R.render(S,C)});
+hud('Znajdź Patrycję (żółta strzałka). Ruch: WASD lub strzałki, V zmienia widok.');
+next('Jesteś <b>Mistrzu Shorts</b>. Twoja misja: poderwać Patrycję. Czeka gdzieś obok kebabowni.',close,'Zaczynam');
+</script>
+<script>
+// ===== Patrycja: sukienka, uśmiech, warkocz =====
+(()=>{
+const add=(geo,m,x,y,z)=>{const o=mesh(geo,m,x,y,z,P);o.castShadow=true;return o};
+const ball=(r,m,x,y,z,sx=1,sy=1,sz=1)=>{const o=add(new THREE.SphereGeometry(r,16,12),m,x,y,z);o.scale.set(sx,sy,sz);return o};
+const pink=mat('#ff6fa5'),hair=mat('#8a4b22',.5),gold=mat('#ffd23f'),skin=mat('#e8b48f',.6);
+P.legs.forEach(l=>l.children[0].material=skin);
+P.children.filter(o=>o.isMesh&&o.position.y===2.13).forEach(o=>o.visible=false);
+add(new THREE.CylinderGeometry(.25,.56,.9,20),pink,0,.98,0).scale.z=.8;
+add(new THREE.CylinderGeometry(.28,.25,.55,20),pink,0,1.62,0).scale.z=.72;
+add(new THREE.CylinderGeometry(.27,.29,.09,20),gold,0,1.36,0).scale.z=.75;
+add(new THREE.TorusGeometry(.085,.018,8,20,Math.PI),mat('#d6336c',.4),0,2.17,.25).rotation.z=Math.PI;
+for(const x of[-.16,.16])ball(.045,mat('#ee8f8f'),x,2.21,.21,1,.7,.4);
+[[.24,2.28,.02],[.29,2.15,.09],[.3,2.02,.16],[.28,1.89,.21],[.26,1.77,.24],[.24,1.66,.25]].forEach(([x,y,z],i)=>ball(.095-i*.007,hair,x+(i%2?.025:-.025),y,z));
+ball(.05,gold,.24,1.57,.25);ball(.055,hair,.24,1.49,.25,.8,1.5,.8);
+for(const x of[.1,.22])ball(.06,gold,x,2.58,.08,1,.7,.5);
+})();
+
+// ===== Nowe rozdziały: bransoletka i kwiaty =====
+const gem=mesh(new THREE.TorusGeometry(.45,.1,10,24),mat('#ffd23f',.2,.7),-25,.6,4);gem.visible=false;
+box(3,1,1.4,'#7a5230',10,.5,8);walls.push([10,8,1.8,1]);sign('KWIATY',3,10,2.6,8,'#3d7a35');
+for(let i=0;i<9;i++)mesh(new THREE.SphereGeometry(.2,10,8),mat(['#e8406a','#ffd23f','#9b5de5'][i%3]),8.9+i*.27,1.2,8);
+let chapter=0;
+const krok=(t,opts)=>say(t,opts.map(([l,p,r,f])=>[l,()=>{pts=Math.max(0,Math.min(3,pts+p));hud('');next(r,f)}]));
+function found(){gem.visible=false;
+ const dalej=()=>{stage='flower';hud('Zajrzyjcie do kwiaciarni.');close()};
+ krok('Jest! Bransoletka błyszczy przy ulicy.',[
+  ['Pomogę ci ją zapiąć.',0,'<b>Patrycja:</b> Dziękuję. To pamiątka po babci.',dalej],
+  ['Znaleźne to jeden kebab!',-1,'<b>Patrycja:</b> Ej! Przed chwilą jedliśmy!',dalej]])}
+function flowers(){
+ const dalej=()=>{chapter=2;stage='ice';hud('Czas na lody.');close()};
+ krok('<b>Patrycja:</b> Jakie piękne kwiaty!',[
+  ['Róże pod kolor sukienki.',1,'<b>Patrycja:</b> Zauważyłeś! Są śliczne.',dalej],
+  ['Żółte tulipany.',0,'<b>Patrycja:</b> Ładne, takie wesołe.',dalej],
+  ['Może kaktus?',-1,'<b>Patrycja:</b> Haha, no nie wiem...',dalej]])}
+// lody
+box(2.2,1.1,1.2,'#f5f0e6',-10,.55,8);walls.push([-10,8,1.4,.9]);sign('LODY',2.4,-10,2.6,8,'#456990');
+['#ef767a','#fff4d6','#7a5230'].forEach((c,i)=>mesh(new THREE.SphereGeometry(.28,12,10),mat(c),-10.6+i*.6,1.35,8));
+function ice(){const dalej=()=>{stage='walk';hud('Idźcie razem do fontanny.');close()};
+ krok('<b>Patrycja:</b> Lody na deser? Jaki smak mi weźmiesz?',[
+  ['A jaki lubisz najbardziej?',1,'<b>Patrycja:</b> Truskawkowy! Miło, że pytasz.',dalej],
+  ['Czekoladowy, na pewno ci posmakuje.',0,'<b>Patrycja:</b> Może być, dziękuję.',dalej],
+  ['O smaku sosu czosnkowego.',-1,'<b>Patrycja:</b> Fuj! Nawet po kebabie nie.',dalej]])}
+
+// randka przy fontannie: ona stoi naprzeciwko
+confess=()=>{stage='date';pos={x:-15,z:-6.6};ang=0;P.position.set(-15,0,-8.8);P.rotation.set(0,0,0);
+ hud('Przy fontannie.');
+ krok('Stajecie naprzeciwko siebie. Woda szumi, a <b>Patrycja</b> patrzy ci w oczy.<br><b>Patrycja:</b> O czym myślisz?',[
+  ['Że masz piękny uśmiech.',1,'<b>Patrycja:</b> <i>(rumieni się)</i> Przestań... albo nie przestawaj.',moneta],
+  ['Że fajny mamy dzień.',0,'<b>Patrycja:</b> To prawda, bardzo fajny.',moneta],
+  ['O drugim kebabie.',-1,'<b>Patrycja:</b> Serio? Teraz?',moneta]])};
+function moneta(){krok('<b>Patrycja:</b> Mam monetę. Wrzucamy i myślimy życzenie. Zdradzisz swoje?',[
+  ['Żeby ten dzień trwał dłużej.',1,'<b>Patrycja:</b> Pomyślałam o tym samym.',marzenie],
+  ['Nie, bo się nie spełni.',0,'<b>Patrycja:</b> Tajemniczy Mistrzu!',marzenie],
+  ['Milion złotych.',-1,'<b>Patrycja:</b> Romantycznie, nie ma co.',marzenie]])}
+function marzenie(){krok('<b>Patrycja:</b> Chcę kiedyś otworzyć własną kawiarnię. Głupie, co?',[
+  ['Wcale nie. Jak ją nazwiesz?',1,'<b>Patrycja:</b> „Pod Fontanną”. Właśnie to wymyśliłam!',final],
+  ['Brzmi spoko.',0,'<b>Patrycja:</b> Dzięki.',final],
+  ['A będzie tam kebab?',0,'<b>Patrycja:</b> Haha, tylko dla ciebie.',final]])}
+function final(){const dalej=t=>()=>next('<b>Patrycja:</b> '+t,dzien2,'Druga randka');
+ say('<b>Patrycja:</b> Robi się późno... Chciałeś coś powiedzieć?',[
+  ['Patrycja, zakochałem się w tobie.',dalej(pts>=2?'Ja w tobie też, Mistrzu. ❤️ To dopiero początek!':'To trochę szybko... ale chcę cię lepiej poznać.')],
+  ['Druga randka?',dalej('Jasne! Tym razem ty wybierasz. 😊')]])}
+
+// miejsca: [nazwa, x, z, kolor, pytanie, dobra odpowiedź, reakcja, słaba odpowiedź, reakcja]
+const M=[
+['KINO',48,-20,'#6a2c91','Komedia czy horror?','Ty wybierz, ja biorę popcorn.','Komedia! I dzielimy się popcornem.','Horror, a ty się nie bój.','Przez ciebie nie zasnę!'],
+['KAWIARNIA',-48,-20,'#8a5a3b','Tak wyobrażam sobie moją kawiarnię. Co myślisz?','Twoja będzie jeszcze lepsza.','Naprawdę w to wierzysz? Dziękuję.','Droga ta kawa.','Ech, ty praktyczny.'],
+['WESOŁE MIASTECZKO',48,30,'#d6336c','Diabelski młyn! Trochę się boję...','Będę trzymał cię za rękę.','To wsiadam!','Cykor!','Sam jesteś cykor.'],
+['PARK',-48,30,'#3d7a35','Posiedzimy na ławce?','Jasne, opowiedz mi o sobie.','Nikt mnie tak dawno nie słuchał.','A długo?','Śpieszysz się gdzieś?']];
+const ludzie=(x,z,c,k)=>{const o=person(c,k);o.position.set(x,0,z);o.traverse(m=>{if(m.isMesh)m.castShadow=true});return o};
+M.forEach(([n,x,z,c],i)=>{if(n==='PARK'){box(14,.12,12,'#76b05a',x,.06,z-6);box(3,.5,1,'#7a5230',x,.5,z-3);
+  for(const dx of[-5,5])for(const dz of[-10,-3]){box(.5,2.4,.5,'#6b4a2f',x+dx,1.2,z+dz);mesh(new THREE.IcosahedronGeometry(1.6,1),mat(c,1),x+dx,3.4,z+dz)}}
+ else{box(10,6,7,c,x,3,z-6);walls.push([x,z-6,5.3,3.8]);box(2,3,.2,'#231942',x,1.5,z-2.45)}
+ sign(n,7,x,n==='PARK'?3:4.6,z-2.4,c);ludzie(x-3.5,z-1,['#456990','#49beaa','#f4b860','#9b5de5'][i],'#3a2416')});
+for(let i=0;i<8;i++){const a=i*Math.PI/4;box(1.2,1.2,1,['#ffd23f','#4cc9f0'][i%2],56+Math.cos(a)*4,6+Math.sin(a)*4,22)}
+box(.5,6,.5,'#cfd8e3',56,3,21.5);
+// ludzie przy budkach
+ludzie(10,6.6,'#49beaa','#777777');ludzie(-10,6.8,'#456990','#c98b3a');ludzie(-8,9.6,'#f4b860','#231942');ludzie(12.5,9.6,'#9b5de5','#5a2d1a');
+
+let cel,byle=[];
+function dzien2(){const o=M.filter(m=>!byle.includes(m));
+ say('<b>Patrycja:</b> '+(byle.length?'Gdzie teraz?':'Nowy dzień! Dokąd mnie zabierzesz?'),o.map(m=>[m[0],()=>{cel=m;stage='go';hud('Idźcie: '+m[0]+' (żółta strzałka).');close()}]))}
+function miejsce(){const m=cel,po=()=>{byle.push(m);if(byle.length<2)return dzien2();stage='home';hud('Zachód słońca. Wróćcie do fontanny.');close()};
+ krok('<b>Patrycja:</b> '+m[4],mix([[m[5],1,'<b>Patrycja:</b> '+m[6],po],[m[7],-1,'<b>Patrycja:</b> '+m[8],po]]))}
+function finisz(){stage='date';pos={x:-15,z:-6.6};ang=0;P.position.set(-15,0,-8.8);P.rotation.set(0,0,0);
+ next('<b>Patrycja:</b> '+(pts>=2?'To były najlepsze dni. Zostaniesz moim chłopakiem? ❤️':'Fajnie było. Dajmy sobie jeszcze trochę czasu.'),()=>end(pts>=2?'<h2>Jesteście parą! Wygrałeś!</h2>':'<h2>Koniec. Zbierz więcej serduszek!</h2>'))}
+
+const oldStep=step;let held=false;
+step=dt=>{
+ if(stage==='walk'&&!chapter){chapter=1;stage='lost';gem.visible=true;
+  next('<b>Patrycja:</b> O nie, zgubiłam bransoletkę! Rano byłam po drugiej stronie miasta. Pomożesz?',()=>{hud('Znajdź bransoletkę. Patrycja łapie cię za rękę.');close()},'Jasne, szukamy!')}
+ oldStep(dt);gem.rotation.y+=dt*3;
+ const hold=['lost','flower','ice','walk','go','home'].includes(stage);
+ if(hold&&!held)third=true;held=hold;
+ me.arms[0].rotation.z=-.13;me.arms[1].rotation.z=.13;P.arms[0].rotation.z=-.13;
+ if(hold){
+  P.position.set(pos.x+Math.cos(ang)*1.35,0,pos.z-Math.sin(ang)*1.35);P.rotation.set(0,ang+Math.PI,0);
+  const on=!talking&&!!(keys.w||keys.s);walk(me,on);walk(P,on);
+  me.arms[0].rotation.set(0,0,-.34);P.arms[1].rotation.set(0,0,.34);
+  tag.position.set(P.position.x,3.4,P.position.z);
+ }
+ tag.visible=stage!=='date';
+ if(stage==='date'){walk(P,false);P.arms[1].rotation.z=.13;me.visible=false;arrow.visible=false;
+  C.position.set(pos.x,2.3,pos.z);C.rotation.set(-.18,0,0,'YXZ');return}
+ const goal={lost:{x:-25,z:4},flower:{x:10,z:8},ice:{x:-10,z:8},go:cel&&{x:cel[1],z:cel[2]},home:{x:-15,z:-8}}[stage];
+ if(!goal)return;
+ arrow.visible=true;arrow.position.set(goal.x,5,goal.z);
+ if(!talking&&Math.hypot(pos.x-goal.x,pos.z-goal.z)<3)({lost:found,flower:flowers,ice,go:miejsce,home:finisz})[stage]();
+};
+</script>
+<script>
+// ===== wnętrza, testy lojalności, zachód słońca =====
+const anim=[null,null,null,null],X=i=>300+i*40;
+M.forEach(([n],i)=>{const x=X(i);box(18,1,16,['#4a1d3f','#c9a27a','#9fd3a0','#5f8f45'][i],x,-.5,0);box(18,9,.5,['#241536','#f4d6a0','#7cc6f0','#a8dcff'][i],x,4.5,-7.5);sign(n,6,x,7,-7.2,M[i][3])});
+// kino
+let film=0;const cv=document.createElement('canvas');cv.width=320;cv.height=180;const g=cv.getContext('2d'),ft=new THREE.CanvasTexture(cv);
+mesh(new THREE.PlaneGeometry(10,5.6),new THREE.MeshBasicMaterial({map:ft}),X(0),3.4,-7.1);
+for(let r=0;r<2;r++)for(let k=-3;k<=3;k++)box(1,1.1,.3,'#b3261e',X(0)+k*1.5,.55,3+r*1.6);
+const kolo=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+anim[0]=t=>{g.fillStyle=film?'#0b0618':'#8fd3ff';g.fillRect(0,0,320,180);g.textAlign='center';g.font='bold 24px sans-serif';
+ if(film){const x=160+Math.sin(t)*100;kolo(x,90,35,'#e8f0ff');g.fillStyle='#e8f0ff';g.fillRect(x-35,90,70,45);kolo(x-12,85,7,'#000');kolo(x+12,85,7,'#000');g.fillStyle='#ff4060';if(Math.sin(t*3)>0)g.fillText('BUUU!',160,35)}
+ else{const x=(t*70)%380-30,y=110-Math.abs(Math.sin(t*4))*50;kolo(x,y,28,'#ffd23f');kolo(x-9,y-6,4,'#000');kolo(x+9,y-6,4,'#000');g.fillStyle='#ffd23f';g.fillRect(250,145,35,8);g.fillStyle='#231942';g.fillText(x>240?'ŁUP! Skórka od banana!':'HA HA HA',160,35)}
+ ft.needsUpdate=true};
+// kawiarnia
+box(3,.2,1.6,'#7a5230',X(1),1.1,0);box(.3,1,.3,'#231942',X(1),.5,0);
+const para=[];for(const dx of[-.7,.7]){mesh(new THREE.CylinderGeometry(.22,.17,.35,14),mat('#ffffff'),X(1)+dx,1.38,0);for(let k=0;k<4;k++)para.push([mesh(new THREE.SphereGeometry(.09,8,8),mat('#ffffff'),X(1)+dx,2,0),k])}
+anim[1]=t=>para.forEach(([o,k])=>{const f=(t*.5+k/4)%1;o.position.y=1.65+f*1.6;o.position.z=Math.sin(f*7)*.15;o.scale.setScalar(1-f*.7)});
+// karuzela
+const kar=new THREE.Group();kar.position.set(X(2),0,-1);S.add(kar);
+mesh(new THREE.CylinderGeometry(4,4,.3,32),mat('#d6336c'),0,.2,0,kar);mesh(new THREE.ConeGeometry(4.4,1.8,16),mat('#ffd23f'),0,5.4,0,kar);mesh(new THREE.CylinderGeometry(.3,.3,4.6,12),mat('#ffffff'),0,2.4,0,kar);
+const konie=[];for(let i=0;i<6;i++){const a=i*Math.PI/3,h=new THREE.Group();h.position.set(Math.sin(a)*3,1,Math.cos(a)*3);h.rotation.y=a+Math.PI/2;kar.add(h);box(.4,.5,1.1,['#4cc9f0','#9b5de5'][i%2],0,0,0,h);box(.3,.6,.3,'#ffffff',0,.45,.55,h);mesh(new THREE.CylinderGeometry(.05,.05,3.6,8),mat('#cfd8e3',.3,.8),0,1.5,0,h);konie.push(h)}
+anim[2]=t=>{kar.rotation.y=t*.9;konie.forEach((h,i)=>h.position.y=1+Math.sin(t*3+i*2)*.3)};
+// park
+mesh(new THREE.CylinderGeometry(4,4,.1,32),mat('#4cc9f0',.1,.3),X(3),.05,-2);
+const kaczki=[0,1,2].map(()=>{const k=new THREE.Group();S.add(k);box(.5,.4,.8,'#ffd23f',0,.3,0,k);box(.3,.3,.3,'#ffd23f',0,.65,.35,k);box(.15,.1,.25,'#d9480f',0,.62,.6,k);return k});
+anim[3]=t=>kaczki.forEach((k,i)=>{const a=t*.6+i*2.1;k.position.set(X(3)+Math.sin(a)*2.6,Math.sin(t*5+i)*.04,-2+Math.cos(a)*2.6);k.rotation.y=a+Math.PI/2});
+
+// testy lojalności
+let zdane=0,pokoj=-1;
+function test(kto,dziewczyna,tekst,opcje,po){const o=person(dziewczyna?'#9b5de5':'#2b2b30',dziewczyna?'#d8b04a':'#111111',dziewczyna);
+ o.position.set(pos.x-Math.sin(ang)*2.6+Math.cos(ang)*-.7,0,pos.z-Math.cos(ang)*2.6+Math.sin(ang)*.7);o.lookAt(pos.x,0,pos.z);
+ say('⚠️ <b>Test lojalności!</b><br><b>'+kto+':</b> '+tekst,mix(opcje.map(([l,ok,r])=>[l,()=>{pts=Math.max(0,Math.min(3,pts+(ok?1:-1)));zdane+=ok;hud(ok?'Test zdany!':'Test oblany...');next(r,()=>{S.remove(o);po()})}])))}
+const T=[
+['Kacper',false,'Patrycja, po co ci ten gość? Chodź do kina ze mną.',[['Niech Patrycja sama zdecyduje.',1,'<b>Patrycja:</b> Zostaję z Mistrzem. Dzięki za zaufanie.'],['Zaraz ci przyłożę!',0,'<b>Patrycja:</b> Ej, bez bójek!'],['To ja sobie pójdę...',0,'<b>Patrycja:</b> Tak łatwo odpuszczasz?']]],
+['Ola',true,'Hej, przystojniaku. Dasz mi swój numer?',[['Nie, jestem tu z Patrycją.',1,'<b>Patrycja:</b> <i>(uśmiecha się)</i> Dobra odpowiedź.'],['Jasne, zapisuj.',0,'<b>Patrycja:</b> Serio?! Przy mnie?'],['Później, jak ona nie będzie patrzeć.',0,'<b>Patrycja:</b> Wszystko słyszałam!']]],
+['Kumpel',false,'Stary, zostaw ją i chodź grać! Zakochaniec!',[['Dziś jestem z Patrycją. Jutro pogramy.',1,'<b>Patrycja:</b> Fajnie, że się mnie nie wstydzisz.'],['Ja jej prawie nie znam!',0,'<b>Patrycja:</b> Aha. Prawie nie znasz.'],['Dobra, na godzinkę.',0,'<b>Patrycja:</b> To ja tu poczekam... sama?']]],
+['Zazdrosna koleżanka',true,'Słyszałam, że Patrycja się z ciebie śmiała.',[['Zapytam ją, nie wierzę plotkom.',1,'<b>Patrycja:</b> To nieprawda. Dobrze, że pytasz.'],['Wiedziałem! Jak mogła?',0,'<b>Patrycja:</b> Uwierzyłeś jej, a nie mnie?'],['To ja też ją obgadam.',0,'<b>Patrycja:</b> Słabe.']]]];
+miejsce=()=>{const m=cel,i=M.indexOf(m),t=T[i];
+ test(t[0],t[1],t[2],t[3],()=>{pokoj=i;stage='in';
+  const wyjdz=()=>{pokoj=-1;stage='go';byle.push(m);if(byle.length<2)return dzien2();
+   test('Kacper',false,'Patrycja, mam dla ciebie ogromny bukiet!',[['Ładny. Wybór należy do ciebie.',1,'<b>Patrycja:</b> Nie chcę go. Wolę ciebie.'],['Wyrzucę te kwiaty!',0,'<b>Patrycja:</b> Zazdrośnik...']],()=>{stage='home';hud('Zachód słońca. Wróćcie do fontanny.');close()})};
+  const ogladaj=r=>()=>next(r,()=>{talking=true;$('box').style.display='none';setTimeout(()=>next('Ale było fajnie!',wyjdz,'Wychodzimy'),7000)},'Popatrz');
+  say('<b>Patrycja:</b> '+m[4],mix([[m[5],()=>{film=0;pts=Math.min(3,pts+1);hud('');ogladaj('<b>Patrycja:</b> '+m[6])()}],[m[7],()=>{film=i?0:1;hud('');ogladaj('<b>Patrycja:</b> '+m[8])()}]]))})};
+const staryFinisz=finisz;
+finisz=()=>{staryFinisz();$('box').querySelector('p').innerHTML+='<br><i>Zdane testy lojalności: '+zdane+' z 3.</i>'};
+
+// zachód słońca
+const niebo=S.background,zachod=tex(2,256,q=>{const c=q.createLinearGradient(0,0,0,256);[[0,'#2b1d5c'],[.3,'#8a3a8f'],[.5,'#f0607a'],[.65,'#ff9a3c'],[.8,'#ffd98a']].forEach(a=>c.addColorStop(...a));q.fillStyle=c;q.fillRect(0,0,2,256)});
+const slonce=mesh(new THREE.SphereGeometry(5,24,16),new THREE.MeshBasicMaterial({color:'#ffb347',fog:false}),-15,33,-90);slonce.visible=false;
+
+const krok3=step;
+step=dt=>{krok3(dt);const t=Date.now()/1000,z=stage==='home'||stage==='end'&&byle.length>1||stage==='date'&&byle.length>1;
+ S.background=z?zachod:niebo;slonce.visible=z;sun.color.set(z?'#ff8a4a':'#ffe0b0');S.fog.color.set(z?'#e8917a':'#d8c8bc');
+ if(pokoj<0)return;
+ const x=X(pokoj);anim[pokoj](t);tag.visible=arrow.visible=false;me.visible=true;walk(me,false);walk(P,false);
+ if(pokoj===2){const a=t*.9;[[P,0],[me,.5]].forEach(([o,d])=>{o.position.set(x+Math.sin(a+d)*3,.4,-1+Math.cos(a+d)*3);o.rotation.set(0,a+d+Math.PI/2,0)})}
+ else{const zz=pokoj===0?2.4:2.2;P.position.set(x+1.3,0,zz);me.position.set(x-1.3,0,zz);const r=pokoj===0?Math.PI:0;P.rotation.set(0,pokoj===0?r:-.6,0);me.rotation.set(0,pokoj===0?r:.6,0)}
+ C.position.set(x,4,10);C.lookAt(x,1,-2)};
+</script>
+</body></html>
